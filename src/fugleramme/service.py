@@ -175,7 +175,7 @@ def _both_names(ctx: modes.Context, scientific: str) -> str:
 
 
 def side_by_side(pages: dict[str, Image.Image]) -> Image.Image:
-    """The pages on one sheet, two to a row, each under its name."""
+    """The pages on one sheet, two to a row in the order given, each under its name."""
     width, height = next(iter(pages.values())).size
     gap = max(8, width // 40)
     font = fonts.load(fonts.DEFAULT_FONT, max(12, width // 25))

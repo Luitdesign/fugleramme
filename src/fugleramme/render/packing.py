@@ -285,10 +285,11 @@ class Layout(NamedTuple):
 _VOIDS = partial(scored, cost=_voids)
 
 LAYOUTS = {
+    # Each beside its improved twin: the same pack, then spread out to the edges.
+    # The order is the admin's and the comparison sheet's, which pairs them.
     "spiral": Layout("Spiral", "grows out from the middle", spiral, 0),
-    "voids": Layout("Voids", "fills the emptiest spot first", _VOIDS, 3),
-    # The same packs, then spread out to the edges of the page.
     "spiral_spread": Layout("Spiral improved", "Spiral, then spread to the edges", spiral, 0, True),
+    "voids": Layout("Voids", "fills the emptiest spot first", _VOIDS, 3),
     "voids_spread": Layout("Voids improved", "Voids, then spread to the edges", _VOIDS, 3, True),
 }
 
