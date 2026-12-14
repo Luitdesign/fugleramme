@@ -16,11 +16,14 @@ import ctypes
 import faulthandler
 import logging
 import os
+import shutil
 import signal
 import sys
 import threading
 import time
 from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
 
 from . import __version__, buttons, languages, modes, taxa, updates, wifi
 from .api import Configured
@@ -28,6 +31,7 @@ from .config import Config
 from .languages import namer
 from .panel import Panel, external_resolution, init_panel, resolution_of
 from .render.dither import BLACK, dither, monochrome
+from .render.packing import LAYOUTS
 from .render.page import banded
 from .settings import Settings, SettingsStore, from_env
 from .source import Unavailable
@@ -36,6 +40,8 @@ from .web.server import serve
 
 log = logging.getLogger(__name__)
 
+COMPARE_DIR = "layout-compare"
+COMPARE_KEEP = 20  # sets kept; the oldest go first
 _POLL_SECONDS = 5  # one query per tick; re-renders only on change, so e-ink stays the bottleneck
 
 # glibc's mallopt parameter, and the size it starts out at.
@@ -162,6 +168,20 @@ def _both_names(ctx: modes.Context, scientific: str) -> str:
     if common == scientific:
         common = taxa.common_of(scientific)
     return f"{common} ({scientific})" if common else scientific
+
+
+def compare_layouts(ctx: modes.Context, folder: Path, now: datetime | None = None) -> Path:
+    """Save the page in every layout, dithered as the panel shows it, to a folder of
+    its own under `folder` named for the time. Only the newest COMPARE_KEEP sets stay."""
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
+    out = folder / stamp
+    out.mkdir(parents=True, exist_ok=True)
+    for key in LAYOUTS:
+        dither(modes.render(replace(ctx, layout=key))).save(out / f"{key}.png")
+    sets = sorted(p for p in folder.iterdir() if p.is_dir())
+    for old in sets[:-COMPARE_KEEP]:
+        shutil.rmtree(old)
+    return out
 
 
 def _log_artless(ctx: modes.Context, last: list[str] | None) -> list[str]:
@@ -295,6 +315,9 @@ def run(config: Config) -> None:
                     log.info("Rendered %s for the external panel at %dx%d", ctx.mode, *outside)
                 status.rendered(external)
                 last_key, last_settings, last_render = key, paced, time.monotonic()
+                if settings.layout_compare and modes.MODES[ctx.mode].windowed:
+                    saved = compare_layouts(ctx, config.config_path.parent / COMPARE_DIR)
+                    log.info("Saved the page in every layout to %s", saved)
                 pending = frame if panel is not None else None
             if unreachable:
                 log.info("Detector reachable again")

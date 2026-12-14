@@ -153,6 +153,8 @@ class Settings:
     layout: str = DEFAULT_LAYOUT
     # The collage with the latest bird drawn large in the middle (#185).
     spotlight: bool = False
+    # Saves the page in every layout beside settings.json each time it changes, to compare them.
+    layout_compare: bool = False
     auto_update: bool = False
     show_names: bool = True
     # Numbers on the birds and the names in a key beside them, poster style.
@@ -411,6 +413,7 @@ def _coerce(raw: dict, base: Settings | None = None) -> Settings:
         perch_regions=_perch_regions(raw.get("perch_regions"), d.perch_regions),
         layout=_one_of(str(raw.get("layout", d.layout)), LAYOUTS, d.layout),
         spotlight=_as_bool(raw.get("spotlight"), d.spotlight),
+        layout_compare=_as_bool(raw.get("layout_compare"), d.layout_compare),
         auto_update=_as_bool(raw.get("auto_update"), d.auto_update),
         show_names=_as_bool(raw.get("show_names"), d.show_names),
         name_key=_as_bool(raw.get("name_key"), d.name_key),

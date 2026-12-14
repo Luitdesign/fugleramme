@@ -197,6 +197,101 @@ def _center(placed, width: int, height: int):
     return [(sprite, x + dx, y + dy) for sprite, x, y in placed]
 
 
+_SPREAD_STEPS = 6
+# Kept clear inside the bird area by the spread: the art reaches past its eroded
+# footprint, and the output's rounding can add a pixel.
+_SPREAD_INSET = _OVERLAP_PX + 2
+
+
+def _spread(placed, width: int, height: int, pinned: bool):
+    """Push the packed birds out toward the edges of the page, outermost first,
+    for a layout that asks for it (`packing.Layout.spread`).
+
+    A packer stops at the first size that fits, so the cluster falls short of
+    some edges and leaves a band of bare paper there. Each half of the page
+    stretches away from the middle until its outermost bird meets the edge, and
+    every bird in it moves its share of that, or as far as it can without
+    touching a neighbour: the band comes back as even gaps between the birds.
+    Birds are moved one at a time, because packed birds touch, and stretching
+    the whole set at once collides wherever two of them interlock. A pinned
+    first bird stays put."""
+    sprites = [s for s, _, _ in placed]
+    at = [[x, y] for _, x, y in placed]
+    count = np.zeros((height, width), dtype=np.int16)
+    for n in range(len(sprites)):
+        _mark(count, sprites[n].mask, at[n], 1)
+    movable = [n for n in range(len(sprites)) if not (pinned and n == 0)]
+    for axis, size in ((1, height), (0, width)):
+        _spread_axis(sprites, at, count, movable, axis, size)
+    return [(sprite, x, y) for sprite, (x, y) in zip(sprites, at, strict=True)]
+
+
+def _mark(count: np.ndarray, mask: np.ndarray, at: list[int], sign: int) -> None:
+    h, w = mask.shape
+    window = count[at[1] : at[1] + h, at[0] : at[0] + w]
+    window[mask] += sign
+
+
+def _spread_axis(
+    sprites: list[_Sprite],
+    at: list[list[int]],
+    count: np.ndarray,
+    movable: list[int],
+    axis: int,
+    size: int,
+) -> None:
+    """`_spread` along one axis (0 is x), moving the birds in `at` in place."""
+    middle = size / 2
+    extent = [s.mask.shape[1 - axis] for s in sprites]
+    offset = {n: at[n][axis] + extent[n] / 2 - middle for n in movable}
+
+    # How far each half stretches: until its outermost bird reaches the edge.
+    stretch = {}
+    for side in (-1, 1):
+        ratios = [
+            (middle - extent[n] / 2 - _SPREAD_INSET) / (side * offset[n])
+            for n in movable
+            if side * offset[n] > 0
+        ]
+        stretch[side] = max(1.0, min(ratios)) if ratios else 1.0
+
+    for n in sorted(movable, key=lambda n: -abs(offset[n])):
+        want = round((stretch[1 if offset[n] > 0 else -1] - 1) * offset[n])
+        if not want:
+            continue
+        mask = sprites[n].mask
+        _mark(count, mask, at[n], -1)
+        start = at[n][axis]
+        low_edge = min(start, _SPREAD_INSET)
+        high_edge = max(start, size - extent[n] - _SPREAD_INSET)
+
+        def spot(
+            step: int, n: int = n, start: int = start, lo: int = low_edge, hi: int = high_edge
+        ):
+            moved = list(at[n])
+            moved[axis] = min(max(lo, start + step), hi)
+            return moved
+
+        def clear(where: list[int], mask: np.ndarray = mask) -> bool:
+            h, w = mask.shape
+            return not count[where[1] : where[1] + h, where[0] : where[0] + w][mask].any()
+
+        best, high = 0, want
+        if clear(spot(want)):
+            best = want
+        else:
+            for _ in range(_SPREAD_STEPS):
+                mid = int((best + high) / 2)
+                if mid in (best, high):
+                    break
+                if clear(spot(mid)):
+                    best = mid
+                else:
+                    high = mid
+        at[n] = spot(best)
+        _mark(count, mask, at[n], 1)
+
+
 def _with_label(
     index: int, dim: int, art_mask: np.ndarray, label: Image.Image, gap: int
 ) -> _Sprite:
@@ -318,6 +413,10 @@ def _layout(
             return None
         return (placed if pin else _center(placed, width, height)), px
 
+    def finished(fit):
+        placed, px = fit
+        return (_spread(placed, width, height, bool(pin)) if chosen.spread else placed), px
+
     fit = None
     failed = None  # the smallest size that did not fit, if any did
     for step in range(_ATTEMPTS):
@@ -329,7 +428,7 @@ def _layout(
     if fit is None:
         return None, 0
     if failed is None:
-        return fit  # nothing failed: `base` was already the ceiling
+        return finished(fit)  # nothing failed: `base` was already the ceiling
 
     # The descent lands up to a tenth under what the page could hold, and the
     # gap is bare paper, so bisect back into the size that failed.
@@ -341,7 +440,7 @@ def _layout(
             large = middle
         else:
             fit, small = got, middle
-    return fit
+    return finished(fit)
 
 
 @dataclass(frozen=True)

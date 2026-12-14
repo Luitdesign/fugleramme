@@ -20,6 +20,7 @@ from fugleramme.render import collage, packing
 from fugleramme.render.collage import _Sprite, render_collage
 from fugleramme.render.packing import LAYOUTS
 from fugleramme.render.page import trim
+from fugleramme.render.paper import PANEL_PAPER
 
 
 def _sprites(count: int = 8) -> list[_Sprite]:
@@ -280,3 +281,77 @@ def test_a_plate_that_will_not_open_says_which_file(tmp_path):
     with pytest.raises(UnidentifiedImageError) as caught:
         trim(junk)
     assert any(str(junk) in note for note in caught.value.__notes__)
+
+
+SPREAD = sorted(key for key, layout in LAYOUTS.items() if layout.spread)
+
+
+def test_every_layout_has_an_improved_twin():
+    assert SPREAD == ["spiral_spread", "voids_spread"]
+    for key in SPREAD:
+        base = LAYOUTS[key.removesuffix("_spread")]
+        assert LAYOUTS[key].pack == base.pack and LAYOUTS[key].refine == base.refine
+
+
+def _clear(placed, width: int, height: int) -> bool:
+    occ = np.zeros((height, width), dtype=bool)
+    for sprite, x, y in placed:
+        h, w = sprite.mask.shape
+        if (
+            x < 0
+            or y < 0
+            or x + w > width
+            or y + h > height
+            or (occ[y : y + h, x : x + w] & sprite.mask).any()
+        ):
+            return False
+        occ[y : y + h, x : x + w] |= sprite.mask
+    return True
+
+
+def _extent(placed) -> tuple[int, int, int, int]:
+    return (
+        min(x for _, x, _ in placed),
+        min(y for _, _, y in placed),
+        max(x + s.mask.shape[1] for s, x, _ in placed),
+        max(y + s.mask.shape[0] for s, _, y in placed),
+    )
+
+
+@pytest.mark.parametrize("pinned", [False, True])
+def test_the_spread_reaches_the_edges_without_a_collision(pinned):
+    width, height = 600, 800
+    placed = packing.spiral(_sprites(), width, height, (45, 45) if pinned else None)
+    assert placed is not None
+    spread = collage._spread(placed, width, height, pinned)
+    assert _clear(spread, width, height)
+    x0, y0, x1, y1 = _extent(placed)
+    sx0, sy0, sx1, sy1 = _extent(spread)
+    assert sx0 <= x0 and sy0 <= y0 and sx1 >= x1 and sy1 >= y1
+    assert (sx1 - sx0) * (sy1 - sy0) > (x1 - x0) * (y1 - y0)
+    if pinned:
+        assert spread[0][1:] == placed[0][1:]
+
+
+@pytest.mark.parametrize("layout", SPREAD)
+def test_an_improved_layout_keeps_the_spotlit_bird_where_its_base_puts_it(crowded, layout):
+    """Both improved layouts work with the spotlight: the bird in the middle is the
+    one its base layout pins, at the same size and place, and the rest spread out
+    round it without running into the margin."""
+
+    def spotlit(name: str):
+        collage._layouts.clear()
+        page = render_collage(
+            crowded(12), (600, 800), textured=False, layout=name, spotlight="Genus species0"
+        )
+        (placed, _px), *_ = collage._layouts.values()
+        return page, {p.index: (p.dim, p.at) for p in placed}
+
+    page, improved = spotlit(layout)
+    _, base = spotlit(layout.removesuffix("_spread"))
+    assert improved[0] == base[0]
+    assert len(improved) == len(base) == 12
+    x0, y0, x1, y1 = collage._DEFAULT_EDGES.window(page.size)
+    band = np.asarray(page).copy()
+    band[y0:y1, x0:x1] = PANEL_PAPER
+    assert (band == PANEL_PAPER).all()

@@ -72,11 +72,18 @@ How the birds are arranged on the page. Default is **Spiral**.
 | --- | --- |
 | Spiral | Big birds in the middle, small ones around them |
 | Voids | Birds spread out to fill the whole sheet, corners included |
+| Spiral improved | Spiral, then the birds are pushed out to the edges, so no band of bare paper is left along one side |
+| Voids improved | Voids, then pushed out to the edges the same way |
 
 **Spotlight mode** places the latest heard bird in the middle, with the rest
 packed around it. Default is **off**.
 
 ![A large Common Kingfisher in the middle of the collage](assets/spotlight.jpg)
+
+**Compare layouts** saves the page in every layout as a PNG each time it
+changes, in a folder named for the time under `layout-compare`, next to
+`settings.json` (`detector/data/layout-compare` on a Pi). The newest 20 sets
+are kept. Each set costs a render per layout, so leave it off when you are done.
 
 ### Labels
 

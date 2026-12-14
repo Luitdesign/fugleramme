@@ -278,11 +278,18 @@ class Layout(NamedTuple):
     # Bisection steps the size search may spend after its first fit. The spiral
     # keeps its first fit: bisecting would move the birds on every spiral page.
     refine: int
+    # Push the packed birds out to the page's edges afterwards (collage._spread).
+    spread: bool = False
 
+
+_VOIDS = partial(scored, cost=_voids)
 
 LAYOUTS = {
     "spiral": Layout("Spiral", "grows out from the middle", spiral, 0),
-    "voids": Layout("Voids", "fills the emptiest spot first", partial(scored, cost=_voids), 3),
+    "voids": Layout("Voids", "fills the emptiest spot first", _VOIDS, 3),
+    # The same packs, then spread out to the edges of the page.
+    "spiral_spread": Layout("Spiral improved", "Spiral, then spread to the edges", spiral, 0, True),
+    "voids_spread": Layout("Voids improved", "Voids, then spread to the edges", _VOIDS, 3, True),
 }
 
 DEFAULT_LAYOUT = "spiral"

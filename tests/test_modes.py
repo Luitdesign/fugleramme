@@ -421,3 +421,32 @@ def test_a_name_no_face_here_can_draw_reads_as_the_scientific_one(
 
     monkeypatch.setattr(features, "check", lambda name: name == "raqm" or check(name))
     assert modes._labeller(ctx)(TIT) == arabic
+
+
+@pytest.mark.parametrize("spotlight", [False, True])
+def test_the_layout_comparison_saves_the_page_in_every_layout(tmp_path, images, source, spotlight):
+    from fugleramme.render.packing import LAYOUTS
+    from fugleramme.service import compare_layouts
+
+    detections = source(rows=[_row(2, TIT, 2), _row(1, BLACKBIRD, 1)])
+    ctx = _ctx(detections, images, tmp_path, "collage", spotlight=spotlight)
+    folder = tmp_path / "layout-compare"
+    saved = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
+    assert saved == folder / "2026-12-14_200000"
+    assert sorted(p.stem for p in saved.iterdir()) == sorted(LAYOUTS)
+    for png in saved.iterdir():
+        with Image.open(png) as img:
+            assert img.size == (400, 300) and np.asarray(img.convert("L")).std() > 1
+
+
+def test_the_layout_comparison_keeps_only_the_newest_sets(tmp_path, images, source):
+    from fugleramme.service import COMPARE_KEEP, compare_layouts
+
+    folder = tmp_path / "layout-compare"
+    for n in range(COMPARE_KEEP + 2):
+        (folder / f"2026-01-01_{n:06d}").mkdir(parents=True)
+    ctx = _ctx(source(rows=[_row(1, TIT, 1)]), images, tmp_path, "collage")
+    saved = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
+    left = sorted(p.name for p in folder.iterdir())
+    assert len(left) == COMPARE_KEEP and left[-1] == saved.name
+    assert "2026-01-01_000000" not in left and "2026-01-01_000002" not in left

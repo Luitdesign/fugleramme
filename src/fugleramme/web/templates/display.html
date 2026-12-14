@@ -27,6 +27,7 @@
   <h2>Layout {{ hint(layout_hint) }}</h2>
   {{ radios("layout", layouts, settings.layout) }}
   {% call checkbox("spotlight", settings.spotlight, declared=true) %}Spotlight mode {{ hint("Showcase the latest heard bird in the middle.") }}{% endcall %}
+  {% call checkbox("layout_compare", settings.layout_compare, declared=true) %}Compare layouts {{ hint("Each time the page changes, also save it in every layout on the frame, in layout-compare next to settings.json. Each set costs a render per layout.") }}{% endcall %}
 </div>
 
 <div class="card" id="names">
