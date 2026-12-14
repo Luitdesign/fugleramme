@@ -433,10 +433,12 @@ def test_the_layout_comparison_saves_the_page_in_every_layout(tmp_path, images, 
     folder = tmp_path / "layout-compare"
     saved = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
     assert saved == folder / "2026-12-14_200000"
-    assert sorted(p.stem for p in saved.iterdir()) == sorted(LAYOUTS)
-    for png in saved.iterdir():
-        with Image.open(png) as img:
+    assert sorted(p.stem for p in saved.iterdir()) == sorted([*LAYOUTS, "all"])
+    for key in LAYOUTS:
+        with Image.open(saved / f"{key}.png") as img:
             assert img.size == (400, 300) and np.asarray(img.convert("L")).std() > 1
+    with Image.open(saved / "all.png") as sheet:
+        assert sheet.width > 2 * 400 and sheet.height > 2 * 300
 
 
 def test_the_layout_comparison_keeps_only_the_newest_sets(tmp_path, images, source):

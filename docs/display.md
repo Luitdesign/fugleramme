@@ -82,7 +82,8 @@ packed around it. Default is **off**.
 
 **Compare layouts** saves the page in every layout as a PNG each time it
 changes, in a folder named for the time under `layout-compare`, next to
-`settings.json` (`detector/data/layout-compare` on a Pi). The newest 20 sets
+`settings.json` (`detector/data/layout-compare` on a Pi). `all.png` in each
+folder shows every layout side by side, with its name above it. The newest 20 sets
 are kept. Each set costs a render per layout, so leave it off when you are done.
 
 ### Labels
