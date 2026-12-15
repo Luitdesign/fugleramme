@@ -431,24 +431,27 @@ def test_the_layout_comparison_saves_the_page_in_every_layout(tmp_path, images, 
     detections = source(rows=[_row(2, TIT, 2), _row(1, BLACKBIRD, 1)])
     ctx = _ctx(detections, images, tmp_path, "collage", spotlight=spotlight)
     folder = tmp_path / "layout-compare"
-    saved = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
-    assert saved == folder / "2026-12-14_200000"
-    assert sorted(p.stem for p in saved.iterdir()) == sorted([*LAYOUTS, "all"])
+    sheet = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
+    assert sheet == folder / "2026-12-14_200000_all.png"
+    names = sorted(p.name for p in folder.iterdir())
+    assert names == sorted(f"2026-12-14_200000_{key}.png" for key in [*LAYOUTS, "all"])
     for key in LAYOUTS:
-        with Image.open(saved / f"{key}.png") as img:
+        with Image.open(folder / f"2026-12-14_200000_{key}.png") as img:
             assert img.size == (400, 300) and np.asarray(img.convert("L")).std() > 1
-    with Image.open(saved / "all.png") as sheet:
-        assert sheet.width > 2 * 400 and sheet.height > 2 * 300
+    with Image.open(sheet) as img:
+        assert img.width > 2 * 400 and img.height > 2 * 300
 
 
 def test_the_layout_comparison_keeps_only_the_newest_sets(tmp_path, images, source):
     from fugleramme.service import COMPARE_KEEP, compare_layouts
 
     folder = tmp_path / "layout-compare"
+    folder.mkdir()
     for n in range(COMPARE_KEEP + 2):
-        (folder / f"2026-01-01_{n:06d}").mkdir(parents=True)
+        for key in ("spiral", "all"):
+            (folder / f"2026-01-01_{n:06d}_{key}.png").touch()
     ctx = _ctx(source(rows=[_row(1, TIT, 1)]), images, tmp_path, "collage")
-    saved = compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
-    left = sorted(p.name for p in folder.iterdir())
-    assert len(left) == COMPARE_KEEP and left[-1] == saved.name
-    assert "2026-01-01_000000" not in left and "2026-01-01_000002" not in left
+    compare_layouts(ctx, folder, datetime(2026, 12, 14, 20, 0, 0))
+    stamps = sorted({p.name[:17] for p in folder.iterdir()})
+    assert len(stamps) == COMPARE_KEEP and stamps[-1] == "2026-12-14_200000"
+    assert "2026-01-01_000002" not in stamps and "2026-01-01_000003" in stamps

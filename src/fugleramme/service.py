@@ -16,7 +16,6 @@ import ctypes
 import faulthandler
 import logging
 import os
-import shutil
 import signal
 import sys
 import threading
@@ -45,7 +44,8 @@ log = logging.getLogger(__name__)
 
 COMPARE_DIR = "layout-compare"
 COMPARE_KEEP = 20
-COMPARE_SHEET = "all.png"  # every layout on one sheet  # sets kept; the oldest go first
+COMPARE_SHEET = "all.png"  # every layout on one sheet
+_COMPARE_STAMP = "%Y-%m-%d_%H%M%S"  # sets kept; the oldest go first
 _POLL_SECONDS = 5  # one query per tick; re-renders only on change, so e-ink stays the bottleneck
 
 # glibc's mallopt parameter, and the size it starts out at.
@@ -195,21 +195,25 @@ def side_by_side(pages: dict[str, Image.Image]) -> Image.Image:
 
 
 def compare_layouts(ctx: modes.Context, folder: Path, now: datetime | None = None) -> Path:
-    """Save the page in every layout, dithered as the panel shows it, to a folder of
-    its own under `folder` named for the time, each alone and all together on one
-    sheet. Only the newest COMPARE_KEEP sets stay."""
-    stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
-    out = folder / stamp
-    out.mkdir(parents=True, exist_ok=True)
+    """Save the page in every layout, dithered as the panel shows it, into `folder`,
+    each alone and all together on one sheet. Every file is named for the time
+    and its layout, so a set sorts together and any file can be moved on its own.
+    Only the newest COMPARE_KEEP sets stay. Returns the sheet."""
+    stamp = (now or datetime.now()).strftime(_COMPARE_STAMP)
+    folder.mkdir(parents=True, exist_ok=True)
     pages = {}
     for key, layout in LAYOUTS.items():
         pages[layout.label] = dither(modes.render(replace(ctx, layout=key)))
-        pages[layout.label].save(out / f"{key}.png")
-    side_by_side(pages).save(out / COMPARE_SHEET)
-    sets = sorted(p for p in folder.iterdir() if p.is_dir())
-    for old in sets[:-COMPARE_KEEP]:
-        shutil.rmtree(old)
-    return out
+        pages[layout.label].save(folder / f"{stamp}_{key}.png")
+    sheet = folder / f"{stamp}_{COMPARE_SHEET}"
+    side_by_side(pages).save(sheet)
+    files = sorted(folder.glob("*.png"))
+    stamps = sorted({p.name[: len(stamp)] for p in files})
+    stale = set(stamps[:-COMPARE_KEEP])
+    for old in files:
+        if old.name[: len(stamp)] in stale:
+            old.unlink()
+    return sheet
 
 
 def _log_artless(ctx: modes.Context, last: list[str] | None) -> list[str]:
